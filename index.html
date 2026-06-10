@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>RED BLACK MINI DAW</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+<style>
+body{
+  margin:0;
+  background:#050505;
+  color:#ff2b2b;
+  font-family:monospace;
+}
+
+header{
+  text-align:center;
+  padding:10px;
+  color:#ff0000;
+  border-bottom:1px solid #ff0000;
+  letter-spacing:3px;
+}
+
+.container{
+  display:flex;
+  height:calc(100vh - 50px);
+}
+
+/* LEFT CONTROL */
+.controls{
+  flex:1;
+  background:#0f0f0f;
+  padding:10px;
+  overflow:auto;
+  border-right:1px solid #ff0000;
+}
+
+/* RIGHT SEQUENCER */
+.seq{
+  flex:2;
+  padding:10px;
+  overflow:auto;
+}
+
+/* MOBILE */
+@media(max-width:768px){
+  .container{flex-direction:column;}
+  .controls{
+    border-right:none;
+    border-bottom:1px solid #ff0000;
+  }
+}
+
+h3{
+  color:#ff0000;
+  margin:10px 0;
+  font-size:14px;
+}
+
+button,select,input{
+  width:100%;
+  margin-top:6px;
+  padding:8px;
+  background:#000;
+  color:#ff2b2b;
+  border:1px solid #ff0000;
+}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(16,1fr);
+  gap:4px;
+}
+
+.cell{
+  background:#222;
+  padding-top:100%;
+  border:1px solid #333;
+  touch-action:manipulation;
+}
+
+.cell.active{
+  background:#ff0000;
+}
+
+.small{
+  font-size:11px;
+  opacity:0.7;
+}
+</style>
+</head>
+
+<body>
+
+<header>RED / BLACK MINI DAW</header>
+
+<div class="container">
+
+<!-- CONTROLS -->
+<div class="controls">
+
+<h3>PRESET</h3>
+<select id="preset" onchange="loadPreset(this.value)">
+  <option value="lead">Lead</option>
+  <option value="pad">Pad</option>
+  <option value="bass">Bass</option>
+  <option value="pluck">Pluck</option>
+</select>
+
+<h3>SYNTH</h3>
+
+<label>Wave</label>
+<select id="wave">
+  <option>sawtooth</option>
+  <option>square</option>
+  <option>triangle</option>
+  <option>sine</option>
+</select>
+
+<label>Cutoff</label>
+<input id="cutoff" type="range" min="100" max="8000" value="2000">
+
+<label>Resonance</label>
+<input id="res" type="range" min="0" max="10" value="2">
+
+<h3>ADSR</h3>
+
+<label>A</label>
+<input id="a" type="range" min="0.01" max="1" step="0.01">
+
+<label>D</label>
+<input id="d" type="range" min="0.01" max="1" step="0.01">
+
+<label>S</label>
+<input id="s" type="range" min="0.1" max="1" step="0.01">
+
+<label>R</label>
+<input id="r" type="range" min="0.1" max="2" step="0.1">
+
+<h3>FX</h3>
+
+<label>Distortion</label>
+<input id="dist" type="range" min="0" max="1" step="0.01">
+
+<label>Delay</label>
+<input id="delay" type="range" min="0" max="0.8" step="0.01">
+
+<label>Reverb</label>
+<input id="rev" type="range" min="0" max="1" step="0.01">
+
+<button onclick="play()">▶ PLAY</button>
+<button onclick="stop()">■ STOP</button>
+<button onclick="exportWav()">⬇ WAV EXPORT</button>
+
+</div>
+
+<!-- SEQUENCER -->
+<div class="seq">
+
+<h3>16 STEP SEQUENCER</h3>
+<div class="small">Dokun / tıkla → notaları aç-kapat</div>
+
+<div id="grid" class="grid"></div>
+
+<br>
+
+<button onclick="save()">SAVE PATTERN</button>
+<button onclick="load()">LOAD PATTERN</button>
+
+<div class="small">Klavye: A S D F G H J K</div>
+
+</div>
+
+</div>
+
+<script>
+
+let rows=8;
+let steps=16;
+let grid=[];
+let step=0;
+
+let synth,filter,dist,delay,reverb;
+
+let notes=["C4","D4","E4","F4","G4","A4","B4","C5"];
+
+const presets={
+ lead:{wave:"sawtooth",cutoff:2000,res:3,a:0.05,d:0.2,s:0.6,r:0.4},
+ pad:{wave:"triangle",cutoff:800,res:1,a:1,d:1,s:0.8,r:2},
+ bass:{wave:"square",cutoff:400,res:6,a:0.01,d:0.1,s:0.9,r:0.2},
+ pluck:{wave:"triangle",cutoff:3000,res:2,a:0.01,d:0.2,s:0.3,r:0.3}
+};
+
+init();
+
+function init(){
+
+ synth=new Tone.PolySynth(Tone.Synth);
+
+ filter=new Tone.Filter(2000,"lowpass");
+ dist=new Tone.Distortion(0);
+ delay=new Tone.FeedbackDelay("8n",0);
+ reverb=new Tone.Reverb(1);
+
+ synth.chain(filter,dist,delay,reverb,Tone.Destination);
+
+ buildGrid();
+ loadPreset("lead");
+}
+
+function buildGrid(){
+ let g=document.getElementById("grid");
+
+ for(let r=0;r<rows;r++){
+  for(let s=0;s<steps;s++){
+   let c=document.createElement("div");
+   c.className="cell";
+   c.onclick=()=>c.classList.toggle("active");
+   grid.push(c);
+   g.appendChild(c);
+  }
+ }
+}
+
+function get(id){return document.getElementById(id).value;}
+
+function updateFX(){
+ filter.frequency.value=get("cutoff");
+ filter.Q.value=get("res");
+ dist.distortion.value=get("dist");
+ delay.wet.value=get("delay");
+ reverb.wet.value=get("rev");
+}
+
+async function play(){
+ await Tone.start();
+
+ Tone.Transport.scheduleRepeat((time)=>{
+
+  updateFX();
+
+  for(let r=0;r<rows;r++){
+   let i=r*steps+step;
+   if(grid[i].classList.contains("active")){
+    synth.triggerAttackRelease(notes[r],"8n",time);
+   }
+  }
+
+  step=(step+1)%steps;
+
+ },"8n");
+
+ Tone.Transport.start();
+}
+
+function stop(){
+ Tone.Transport.stop();
+ step=0;
+}
+
+document.addEventListener("keydown",(e)=>{
+ const map={a:"C4",s:"D4",d:"E4",f:"F4",g:"G4",h:"A4",j:"B4",k:"C5"};
+ if(map[e.key]){
+  synth.triggerAttackRelease(map[e.key],"8n");
+ }
+});
+
+function loadPreset(name){
+ let p=presets[name];
+
+ document.getElementById("wave").value=p.wave;
+ document.getElementById("cutoff").value=p.cutoff;
+ document.getElementById("res").value=p.res;
+ document.getElementById("a").value=p.a;
+ document.getElementById("d").value=p.d;
+ document.getElementById("s").value=p.s;
+ document.getElementById("r").value=p.r;
+
+ synth.set({
+  oscillator:{type:p.wave},
+  envelope:{
+   attack:p.a,
+   decay:p.d,
+   sustain:p.s,
+   release:p.r
+  }
+ });
+}
+
+function save(){
+ localStorage.setItem("seq",
+ JSON.stringify(grid.map(c=>c.classList.contains("active")))
+ );
+}
+
+function load(){
+ let d=JSON.parse(localStorage.getItem("seq")||"[]");
+ grid.forEach((c,i)=>{
+  if(d[i])c.classList.add("active");
+ });
+}
+
+async function exportWav(){
+
+ await Tone.start();
+
+ let rendered=await Tone.Offline(async ({transport})=>{
+
+  let step=0;
+
+  Tone.Transport.scheduleRepeat((time)=>{
+
+   for(let r=0;r<rows;r++){
+    let i=r*steps+step;
+    if(grid[i].classList.contains("active")){
+     synth.triggerAttackRelease(notes[r],"8n",time);
+    }
+   }
+
+   step=(step+1)%steps;
+
+  },"8n");
+
+  transport.start();
+
+ },8);
+
+ let buffer=rendered.toAudioBuffer();
+
+ let wav=await toWav(buffer);
+
+ let blob=new Blob([wav],{type:"audio/wav"});
+ let url=URL.createObjectURL(blob);
+
+ let a=document.createElement("a");
+ a.href=url;
+ a.download="track.wav";
+ a.click();
+}
+
+async function toWav(buffer){
+ let ch=buffer.numberOfChannels;
+ let len=buffer.length*ch*2+44;
+
+ let ab=new ArrayBuffer(len);
+ let v=new DataView(ab);
+
+ function w(o,s){
+  for(let i=0;i<s.length;i++)
+   v.setUint8(o+i,s.charCodeAt(i));
+ }
+
+ let o=0;
+ w(o,"RIFF");o+=4;
+ v.setUint32(o,len-8,true);o+=4;
+ w(o,"WAVE");o+=4;
+ w(o,"fmt ");o+=4;
+ v.setUint32(o,16,true);o+=4;
+ v.setUint16(o,1,true);o+=2;
+ v.setUint16(o,ch,true);o+=2;
+ v.setUint32(o,buffer.sampleRate,true);o+=4;
+ v.setUint32(o,buffer.sampleRate*2*ch,true);o+=4;
+ v.setUint16(o,ch*2,true);o+=2;
+ v.setUint16(o,16,true);o+=2;
+ w(o,"data");o+=4;
+ v.setUint32(o,len-o-4,true);o+=4;
+
+ for(let i=0;i<buffer.length;i++){
+  for(let c=0;c<ch;c++){
+   let s=buffer.getChannelData(c)[i];
+   s=Math.max(-1,Math.min(1,s));
+   v.setInt16(o,s*0x7fff,true);
+   o+=2;
+  }
+ }
+
+ return ab;
+}
+
+</script>
+
+</body>
+</html>
